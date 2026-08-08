@@ -1,8 +1,8 @@
-# Wiki Request Runtime
+# Wiki 요청 런타임
 
-This page documents the current `wiki.php` main request path from source code.
+이 문서는 현재 소스코드 기준 `wiki.php`의 main request path를 정리한다.
 
-## Bootstrap Order
+## Bootstrap 순서
 
 ```mermaid
 sequenceDiagram
@@ -19,74 +19,74 @@ sequenceDiagram
     PHP->>DB: new WikiDB(Config)
     PHP->>User: init_requests(options)
     User-->>PHP: options id, user prefs, theme data
-    PHP->>Session: validate PHP/MONIWIKI cookies
-    PHP->>PHP: set early cache/CORS headers
+    PHP->>Session: PHP/MONIWIKI cookie 검증
+    PHP->>PHP: 초기 cache/CORS header 설정
     PHP->>Main: wiki_main(options)
 ```
 
-Important ordering detail: `init_requests($options)` runs before `_session_start()`. Therefore session cleanup must propagate back to the same `$options` array that is later passed to `wiki_main($options)`.
+중요한 순서 제약은 `init_requests($options)`가 `_session_start()`보다 먼저 실행된다는 점이다. 따라서 session cleanup은 나중에 `wiki_main($options)`로 전달되는 동일한 `$options` 배열에 반영되어야 한다.
 
-## Request Parsing In `wiki_main`
+## `wiki_main`의 요청 parsing
 
-`wiki_main($options)` starts from `$options['pagename']` or the configured front page.
+`wiki_main($options)`는 `$options['pagename']` 또는 설정된 front page에서 시작한다.
 
-For POST:
+POST 요청에서는 다음 처리를 한다.
 
-- removes reserved `retstr` and `header` fields from `$_POST`;
-- derives `action`, `value`, `goto`, and `popup`;
-- supports legacy raw-post and drawing paths;
-- rejects empty POST requests without `goto` or `action` with `Status: 405 Not allowed`.
+- `$_POST`에서 예약 필드 `retstr`, `header`를 제거한다.
+- `action`, `value`, `goto`, `popup`을 계산한다.
+- legacy raw-post와 drawing path를 지원한다.
+- `goto`나 `action`이 없는 빈 POST 요청은 `Status: 405 Not allowed`로 거부한다.
 
-For GET/HEAD:
+GET/HEAD 요청에서는 다음 처리를 한다.
 
-- removes reserved `retstr` and `header` fields from `$_GET`;
-- reads `action`, `value`, `goto`, `rev`, `refresh`, and `popup`;
-- only allows `refresh` for non-anonymous users.
+- `$_GET`에서 예약 필드 `retstr`, `header`를 제거한다.
+- `action`, `value`, `goto`, `rev`, `refresh`, `popup`을 읽는다.
+- `refresh`는 비익명 사용자에게만 허용한다.
 
-Then it parses action modes such as `action=Name/ajax` or `action=Name/macro`, stores the normalized page/action in `$options`, and removes reserved `call` and `prefix`.
+그 다음 `action=Name/ajax`, `action=Name/macro` 같은 action mode를 해석하고, 정규화된 page/action을 `$options`에 저장한 뒤 예약 필드 `call`, `prefix`를 제거한다.
 
-## Page And Policy Setup
+## Page와 policy 준비
 
-After parsing:
+요청 parsing 이후에는 다음 처리를 한다.
 
-- `pageToKeyname()` is used to enforce page key length limits for action requests.
-- `local_pre_check($action, $options)` may run if defined.
-- configured rulesets may classify robots and add staff members.
-- `WikiPage` is created and page instructions are loaded for existing pages.
-- static page state is prepared for robots, GET, and HEAD.
-- HEAD and conditional GET may return before normal rendering.
+- action 요청에 대해 `pageToKeyname()`으로 page key 길이 제한을 적용한다.
+- 정의되어 있으면 `local_pre_check($action, $options)`가 실행될 수 있다.
+- 설정된 ruleset이 robot을 분류하거나 staff member를 추가할 수 있다.
+- `WikiPage`를 만들고, 기존 페이지라면 page instruction을 읽는다.
+- robot, GET, HEAD 요청을 위한 static page 상태를 준비한다.
+- HEAD와 conditional GET은 일반 rendering 전에 반환될 수 있다.
 
-## Show Path
+## Show 경로
 
-When action is empty or `show`, the runtime:
+action이 비어 있거나 `show`인 경우 런타임은 다음 흐름을 따른다.
 
-- redirects `value` or `goto` through `do_goto()`;
-- maps missing pages to `notfound` unless `auto_search` applies;
-- enforces read access when `control_read` is enabled;
-- sends headers and title through `Formatter`;
-- uses page HTML cache when cache settings and page instructions allow it;
-- expands dynamic macros after cached HTML load;
-- sends extra macros and footer.
+- `value` 또는 `goto`를 `do_goto()`로 redirect한다.
+- `auto_search`가 적용되지 않는 missing page는 `notfound`로 보낸다.
+- `control_read`가 켜져 있으면 read access를 강제한다.
+- `Formatter`를 통해 header와 title을 보낸다.
+- cache 설정과 page instruction이 허용하면 page HTML cache를 사용한다.
+- cached HTML load 이후 dynamic macro를 확장한다.
+- extra macro와 footer를 보낸다.
 
-## Action Dispatch Path
+## Action dispatch 경로
 
-For non-show actions:
+show가 아닌 action의 흐름은 다음과 같다.
 
 ```mermaid
 flowchart TD
-    Action["action string"] --> Alias["myplugins alias"]
+    Action["action 문자열"] --> Alias["myplugins alias"]
     Alias --> Allowed["security->is_allowed(action, options)"]
-    Allowed --> Mode{"action mode?"}
-    Mode -->|ajax/macro| ModeAllowed["check full action permission"]
-    Mode -->|none| Protected["POST protected action password check"]
-    ModeAllowed --> DispatchMode["ajax_repl or macro_repl"]
+    Allowed --> Mode{"action mode"}
+    Mode -->|ajax/macro| ModeAllowed["전체 action 권한 검사"]
+    Mode -->|none| Protected["POST protected action password 검사"]
+    ModeAllowed --> DispatchMode["ajax_repl 또는 macro_repl"]
     Protected --> Resolver["getPlugin(action)"]
-    Resolver --> Include["include plugin basename"]
-    Include --> Call["do_action or do_post_action"]
+    Resolver --> Include["plugin basename include"]
+    Include --> Call["do_action 또는 do_post_action"]
 ```
 
-For POST action handlers, `$_POST` is merged into `$options` immediately before calling the handler. For GET action handlers, `$_GET` is merged for `do_*`, while `do_post_*` receives only selected values.
+POST action handler는 호출 직전에 `$_POST`가 `$options`로 merge된다. GET action handler는 `do_*` 호출 시 `$_GET`이 merge되고, `do_post_*`는 선택된 값만 받는다.
 
-## Main Identity Boundary
+## Main identity 경계
 
-Authentication consistency is handled at `_session_start()` with the caller's `$options` array passed by reference. By the time plugin dispatch runs, authorization has already consumed `$options['id']` in several places, so this central boundary is the right place to invalidate stale identity state.
+인증 상태 일관성은 caller의 `$options` 배열을 reference로 받는 `_session_start()`에서 처리한다. Plugin dispatch 시점에는 이미 여러 권한 경로가 `$options['id']`를 사용했을 수 있으므로, stale identity state를 무효화할 올바른 위치는 이 중앙 경계다.

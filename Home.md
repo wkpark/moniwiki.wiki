@@ -8,7 +8,7 @@
 개발자 문서
 -----------
 
-- [[MoniWiki System Overview]] - 현재 소스 기준의 주요 런타임 구성과 파일 책임.
-- [[Wiki Request Runtime]] - `wiki.php` bootstrap, request parsing, auth/session, dispatch 흐름.
-- [[Wiki Security Review Notes]] - `wiki.php` 중심 보안 경계와 근본 수정 우선순위.
-- [[Wiki Log]] - 로컬 위키 문서 변경 이력.
+- [[MoniWiki System Overview]] - 현재 소스 기준의 주요 런타임 구성과 파일 책임. ([영문](MoniWiki-System-Overview-en))
+- [[Wiki Request Runtime]] - `wiki.php` bootstrap, request parsing, auth/session, dispatch 흐름. ([영문](Wiki-Request-Runtime-en))
+- [[Wiki Security Review Notes]] - `wiki.php` 중심 요청 경계와 보안 리뷰 노트. ([영문](Wiki-Security-Review-Notes-en))
+- [[Wiki Log]] - 로컬 위키 문서 변경 이력. ([영문](Wiki-Log-en))
