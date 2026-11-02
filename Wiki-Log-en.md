@@ -1,5 +1,13 @@
 # Wiki Log
 
+## [2026-11-02] source review | ACL security plugin design
+
+- Source: `plugin/security/acl.php`, `plugin/aclinfo.php`, `wiki.php`, `wikilib.php`, `config/acl.default.php.sample`, PR #208
+- Tier: Current system / Current analysis
+- Created: [[MoniWiki ACL Design]], [[MoniWiki ACL Design-en]]
+- Updated: [[Home]]
+- Notes: Documented the ACL file syntax, caches, evaluation order and priorities, and dynamic ACLs with aclinfo against master `0611d32`. Recorded the differences from PR #208 and eight design issues found by tracing the source.
+
 ## [2026-08-08] source review | `wiki.php` request runtime
 
 - Source: `wiki.php`, `wikilib.php`, `plugin/UploadFile.php`

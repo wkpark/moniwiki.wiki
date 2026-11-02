@@ -1,5 +1,13 @@
 # Wiki 로그
 
+## [2026-11-02] 소스 리뷰 | ACL 보안 플러그인 설계
+
+- 출처: `plugin/security/acl.php`, `plugin/aclinfo.php`, `wiki.php`, `wikilib.php`, `config/acl.default.php.sample`, PR #208
+- 분류: 현재 시스템 / 현재 분석
+- 생성: [[MoniWiki ACL Design]], [[MoniWiki ACL Design-en]]
+- 수정: [[Home]]
+- 메모: master `0611d32` 기준으로 ACL 파일 문법, 캐시, 판정 순서와 우선순위, 동적 ACL과 aclinfo를 정리했다. PR #208과의 차이와 소스 추적으로 찾은 설계 문제 8가지를 함께 기록했다.
+
 ## [2026-08-08] 소스 리뷰 | `wiki.php` 요청 런타임
 
 - 출처: `wiki.php`, `wikilib.php`, `plugin/UploadFile.php`
