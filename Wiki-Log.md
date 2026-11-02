@@ -1,5 +1,12 @@
 # Wiki 로그
 
+## [2026-11-02] 문서 갱신 | ACL TTL 의도와 PR #208 후속 수정
+
+- 출처: PR #208 커밋 `4c0c1f4`, 유지보수자 설명(TTL 잠금은 트롤링 대응용 단계적 조치)
+- 분류: 현재 시스템 / 현재 분석
+- 수정: [[MoniWiki ACL Design]], [[MoniWiki ACL Design-en]]
+- 메모: TTL의 의도를 기록하고, 같은 주체에서 나중 만료 시각이 이기는 동작을 의도된 동작으로 바꿨다. 설계 문제마다 상태(PR #208에서 수정, 일부 완화, 후속 과제)를 붙였다.
+
 ## [2026-11-02] 소스 리뷰 | ACL 보안 플러그인 설계
 
 - 출처: `plugin/security/acl.php`, `plugin/aclinfo.php`, `wiki.php`, `wikilib.php`, `config/acl.default.php.sample`, PR #208

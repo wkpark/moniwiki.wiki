@@ -250,8 +250,11 @@ Entries are stored with `add_page_acl($page, array($group => array($type => $act
 - The same type merges action lists.
 - `array($group => null)` removes that subject; `null` removes the page's whole dynamic ACL.
 - The unit of expiration differs.
-  - master expires per page file (Cache_text TTL). Adding a permanent entry to a file that has a TTL inherits the remaining TTL.
-  - PR #208 judges expiration by each subject entry's `ttl`/`mtime` and stores the file with TTL 0.
+  - master expires per page file (Cache_text TTL). Adding a permanent entry to a file that has a TTL inherits the remaining TTL, so when one subject's lock expires, the other subjects' locks on that page expire with it.
+  - PR #208 judges expiration by each subject entry's `ttl`/`mtime` and stores the file with TTL 0. A new write for a subject applies its expiration to that whole subject.
+  - Legacy files written before PR #208 keep honoring their file TTL. Files that already expired stay inactive, and a rewrite converts them to the new format.
+
+TTL locks appear to be an anti-trolling tool: lock temporarily, extend the TTL if the trolling continues, and make it permanent once a decision is made. A later expiration for the same subject winning is therefore the intended behavior. Note that the aclinfo page currently offers only groups as subjects (`@ALL`, `@Guest` and `@User` for staff who are not owners); a specific user cannot be chosen directly.
 - On read, `get_page_acl()` merges the dynamic ACL into the static page ACL as the same subject entries.
   - PR #208 drops expired subjects.
   - master copies the dynamic ACL as-is, without expiry checks, when there is no static ACL. The #207 warnings came from this path.
@@ -271,14 +274,16 @@ Entries are stored with `add_page_acl($page, array($group => array($type => $act
 | Group member matching | Regex | Literal |
 | Lower-priority opposite permission | Kept, flipping wildcard decisions | Discarded |
 | Decision cache | Computed once per request and reused | Per (page, id), invalidated on change |
-| Dynamic ACL expiration | Per page file | Per subject |
+| Dynamic ACL expiration | Per page file | Per subject (the later write wins for the same subject); legacy files honor their file TTL |
 | Password protection for owners/wikimasters | Effectively none | Default protected list applies |
+| `*` handling in `merge_acl()` | PHP 8 TypeError when the opposite list is missing | Fixed |
+| Sample `protect` line | No `merge` | Includes `merge` |
 
 ## Known Design Issues
 
-These were found by tracing the source while writing this page. They were not confirmed by running tests.
+These were found by tracing the source while writing this page. Each heading carries its status. Items fixed in PR #208 are covered by tests; the others were not confirmed by running tests.
 
-### 1. An exact page ACL drops pattern rules entirely (master and PR #208)
+### 1. (Follow-up) An exact page ACL drops pattern rules entirely (master and PR #208)
 
 ```
 *        @ALL   allow  *
@@ -291,7 +296,7 @@ Selecting a single layer came in with the cached `get_acl()` in `36aded45` (2015
 
 **Fix direction:** add the matching pattern layer even when an exact page ACL exists. The bonus scheme already makes the exact page win, so the change is small. Whether to accumulate every matching pattern still needs a decision. Decisions change, so this needs a release note.
 
-### 2. Static and dynamic ACLs merge into the same subject entry, so key order decides which wins (both)
+### 2. (Follow-up) Static and dynamic ACLs merge into the same subject entry, so key order decides which wins (both)
 
 Take a page whose static ACL is `Page @ALL deny savepage` and `Page @ALL allow diff`, and suppose staff add `@ALL deny diff`.
 
@@ -303,42 +308,42 @@ Conversely, adding `@ALL allow savepage` to a page whose static ACL is only `Pag
 
 **Fix direction:** keep the dynamic ACL as a separate layer instead of merging it into the static ACL, and make the precedence explicit with a bonus, for example "dynamic always above" or "always below". The change is small, but which way to go is a policy decision. The aclinfo page should also distinguish static rows from dynamic rows.
 
-### 3. Only one expiration per subject (per page file in master)
+### 3. (Intended) A later expiration for a subject applies to the whole subject
 
-In PR #208, adding a one-hour `@ALL deny savepage` to a page with a permanent `@ALL deny diff` lifts both after one hour. In the opposite order, the one-hour entry becomes permanent. master expires per page file, so other subject entries expire together too.
+In PR #208, rewriting a one-hour `@ALL deny savepage` with a longer TTL extends it, and writing a permanent entry for the same subject makes it permanent. Writing a short TTL over a permanent entry shortens it. This fits the anti-trolling flow (temporary lock, extension, permanent), so it is not treated as an issue. It is pinned by `testLatestExpirationForSameGroupWins`.
 
-**Fix direction:**
-- The complete fix stores "one ACL add = one record" with its own expiration. It touches the storage format, legacy conversion, and aclinfo display and export, so it is a medium-sized change.
-- A small alternative keeps master's rule (a permanent entry inherits the existing expiration) at subject scope. It only prevents the "temporary becomes permanent" regression introduced by PR #208.
+Actions within one subject share a single expiration. master's per-file expiration, where other subjects expired too, is fixed by PR #208.
 
-### 4. Upgrading revives expired legacy dynamic ACL files (PR #208)
+### 4. (Fixed in PR #208) Upgrading revived expired legacy dynamic ACL files
 
-PR #208 reads files while ignoring the file TTL. Files written by the old code with "file TTL expired, subject `ttl` 0" come back as permanent entries.
+The first version of PR #208 read files while ignoring the file TTL. Files written by the old code with "file TTL expired, subject `ttl` 0" came back as permanent entries.
 
-**Fix direction:** easy. The new format always stores a file TTL of 0, so a non-zero file TTL marks a legacy file. Honor the legacy file TTL, and when rewriting, cap subject expiration at the file expiration; the old behavior is then preserved.
+**Resolution:** `4c0c1f4` honors the file TTL of legacy files again. The new format always stores a file TTL of 0, so new files are unaffected. Files that already expired stay inactive and are cleaned up by the export (`get=1`). Files still alive switch to per-subject expiration when rewritten.
 
-### 5. Default password protection is lifted once an action is allowed (shared design, surfaced by PR #208)
+### 5. (Partly mitigated) Default password protection is lifted once an action is allowed (shared design, surfaced by PR #208)
 
 In PR #208 the sample's `* @User allow *` actually takes effect. Logged-in users can then run `merge` (page history merge), which is not in the sample `protect` line, without a password. In master it was denied outright because `@ALL deny *` survived. `userinfo` opens too, but the plugin's own checks limit non-staff users to themselves.
 
 **Fix direction:**
-- (a) Add `merge` and similar actions to the sample `protect` line. Small, but it only affects new installs that use the sample.
-- (b) Make `is_protected()` keep default protection under wildcard allows and lift it only for an explicit allow. Sites using `* @ALL allow *` would see more password prompts, so this needs a policy decision.
+- (a) Add `merge` to the sample `protect` line. Done in `4c0c1f4`. It only affects new installs that use the sample, so existing sites should review their `protect` line.
+- (b) Make `is_protected()` keep default protection under wildcard allows and lift it only for an explicit allow. Sites using `* @ALL allow *` would see more password prompts, so this needs a policy decision. Follow-up.
 
-### 6. No defined policy for owners/wikimasters
+Security issues on the user module (`userinfo`) side are also deferred.
 
-master leaves no evaluation state, so the result depends on the previous evaluation; usually allowed and unprotected. PR #208 allows them but applies the default protected list. Which is right is a policy decision.
+### 6. (Follow-up) No defined policy for owners/wikimasters
 
-### 7. TypeError in `merge_acl()`'s `*` special case (both)
+master leaves no evaluation state, so the result depends on the previous evaluation; usually allowed and unprotected. PR #208 allows them but applies the default protected list. Which is right is a policy decision. It is deferred; PR #208 currently applies the default protected list.
 
-A static `SomePage @ALL deny *` (with no allow line for the same subject) plus a dynamic `@ALL deny savepage` calls `array_diff(null, ...)`, which is fatal on PHP 8.
+### 7. (Fixed in PR #208) TypeError in `merge_acl()`'s `*` special case
 
-**Fix direction:** easy. Call `array_diff()` only when the opposite list exists.
+A static `SomePage @ALL deny *` (with no allow line for the same subject) plus a dynamic `@ALL deny savepage` called `array_diff(null, ...)`, which was fatal on PHP 8.
 
-### 8. Other
+**Resolution:** `4c0c1f4` calls `array_diff()` only when the opposite list exists.
+
+### 8. (Follow-up) Other
 
 - In ACL mode, if the ACL file cannot be read, the constructor never creates `$this->cache` and `$this->aux_cache`. The first evaluation then calls `fetch()` on null in `get_page_acl()` and dies. Handling the missing caches so the default rules alone are evaluated would fix it.
 - On a priority tie between allow and deny, the one processed later wins. There is no explicit rule.
 - `@Editor` is added to every user at priority 2, despite its comment. Its intent is unclear.
-- Staff who leave the TTL unselected in advanced mode create permanent entries, while simple mode enforces 3600 seconds. The policy is inconsistent.
+- Staff who leave the TTL unselected in advanced mode create permanent entries, while simple mode enforces 3600 seconds. The policy is inconsistent. In the escalating-lock flow, whether staff who are not owners may set permanent locks needs a decision.
 - `get_acl_raw()` is an old evaluator that is no longer called.
